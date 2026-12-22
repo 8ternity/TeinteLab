@@ -8,17 +8,12 @@ Some games are too dark, poorly optimized, or deliver a disappointing visual exp
 
 Simple, fast and intuitive:
 
-Create different ICC color-correction profiles.
-
-Adjust the color rendering in real time.
-
-Generate and save an ICC profile for each game or application.
-
-Find your custom settings easily.
-
-Switch from one ICC profile to another in just 2 clicks.
-
-A display that reflects you. One ICC profile for every experience.
+- Create different ICC color-correction profiles.
+- Adjust the color rendering in real time.
+- Generate and save an ICC profile for each game or application.
+- Find your custom settings easily.
+- Switch from one ICC profile to another in just 2 clicks.
+- A display that reflects you. One ICC profile for every experience.
 
 ## How it works
 
