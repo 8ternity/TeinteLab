@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/prototypes/">
+    <Project Path="prototypes/TeinteLab.Probe/TeinteLab.Probe.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/TeinteLab.App/TeinteLab.App.csproj" />
+    <Project Path="src/TeinteLab.Color/TeinteLab.Color.csproj" />
+    <Project Path="src/TeinteLab.Icc/TeinteLab.Icc.csproj" />
+    <Project Path="src/TeinteLab.Windows/TeinteLab.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TeinteLab.Color.Tests/TeinteLab.Color.Tests.csproj" />
+    <Project Path="tests/TeinteLab.Icc.Tests/TeinteLab.Icc.Tests.csproj" />
+    <Project Path="tests/TeinteLab.Windows.Tests/TeinteLab.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

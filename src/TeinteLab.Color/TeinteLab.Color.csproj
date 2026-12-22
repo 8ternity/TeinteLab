@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>TeinteLab.Color</RootNamespace>
+    <AssemblyName>TeinteLab.Color</AssemblyName>
+    <Description>Color science and adjustment math for TeinteLab. No Windows dependency.</Description>
+  </PropertyGroup>
+
+</Project>

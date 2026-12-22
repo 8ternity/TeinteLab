@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.22621.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>TeinteLab.Diagnostics</RootNamespace>
+    <AssemblyName>TeinteLab.Diagnostics</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TeinteLab.Color\TeinteLab.Color.csproj" />
+    <ProjectReference Include="..\..\src\TeinteLab.Icc\TeinteLab.Icc.csproj" />
+    <ProjectReference Include="..\..\src\TeinteLab.Windows\TeinteLab.Windows.csproj" />
+  </ItemGroup>
+
+</Project>

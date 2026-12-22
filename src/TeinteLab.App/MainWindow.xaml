@@ -1,0 +1,401 @@
+<Window
+    x:Class="TeinteLab.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+    Title="TeinteLab">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Custom title bar: the caption buttons overlay the right end, so
+             the content keeps a 148 px right margin. The drag surface is
+             registered in code-behind via Window.SetTitleBar. -->
+        <Grid x:Name="TitleBarDrag" Grid.Row="0">
+            <StackPanel Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Margin="16,0,148,0"
+                        Spacing="10">
+                <TextBlock Text="TeinteLab"
+                           Style="{StaticResource BodyStrongTextBlockStyle}"
+                           FontSize="15"
+                           VerticalAlignment="Center"/>
+                <TextBlock x:Name="TitleSubtitle"
+                           Text="Éditeur de colorisation ICC"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           VerticalAlignment="Center"/>
+                <TextBlock x:Name="VersionText"
+                           Style="{StaticResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+
+        <controls:NavigationView x:Name="RootNav"
+                                 Grid.Row="1"
+                                 PaneDisplayMode="LeftCompact"
+                                 IsPaneToggleButtonVisible="True"
+                                 IsSettingsVisible="False"
+                                 IsBackButtonVisible="Collapsed"
+                                 SelectionFollowsFocus="Disabled">
+            <controls:NavigationView.MenuItems>
+                <controls:NavigationViewItem x:Name="BasicNavItem"
+                                             Content="De base"
+                                             Tag="basic">
+                    <controls:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE80F;"/>
+                    </controls:NavigationViewItem.Icon>
+                </controls:NavigationViewItem>
+                <controls:NavigationViewItem x:Name="AdvancedNavItem"
+                                             Content="Avancé"
+                                             Tag="advanced">
+                    <!-- Fluent "Options" glyph (three slider tracks).
+                         NavigationViewItem.Icon only accepts an IconElement,
+                         and Segoe Fluent Icons has no Options code point
+                         (U+F588 maps to a printer glyph there), so the
+                         slider mark is drawn as a filled PathIcon. -->
+                    <controls:NavigationViewItem.Icon>
+                        <PathIcon Data="M0 3 H20 V5 H0 Z M0 9 H20 V11 H0 Z M0 15 H20 V17 H0 Z M10 4 A4 4 0 1 0 18 4 A4 4 0 1 0 10 4 Z M2 10 A4 4 0 1 0 10 10 A4 4 0 1 0 2 10 Z M6 16 A4 4 0 1 0 14 16 A4 4 0 1 0 6 16 Z"/>
+                    </controls:NavigationViewItem.Icon>
+                </controls:NavigationViewItem>
+                <controls:NavigationViewItem x:Name="OptionsNavItem"
+                                             Content="Options"
+                                             Tag="options">
+                    <controls:NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE713;"/>
+                    </controls:NavigationViewItem.Icon>
+                </controls:NavigationViewItem>
+            </controls:NavigationView.MenuItems>
+
+            <Grid Margin="16,8,16,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Toolbar: screen selector, profile selector, status -->
+                <Grid Grid.Row="0" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0"
+                                Orientation="Horizontal"
+                                Spacing="8"
+                                VerticalAlignment="Center">
+                        <TextBlock x:Name="DisplayLabel"
+                                   Text="Écran :"
+                                   Style="{StaticResource BodyTextBlockStyle}"
+                                   VerticalAlignment="Center"/>
+                        <controls:ComboBox x:Name="DisplayCombo"
+                                           Width="240"
+                                           PlaceholderText="Sélectionner un écran…"/>
+                        <controls:Button x:Name="IdentifyBtn"
+                                         Content="Identifier"
+                                         IsEnabled="False"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                Spacing="8"
+                                VerticalAlignment="Center">
+                        <TextBlock x:Name="ProfileLabel"
+                                   Text="Profil ICC :"
+                                   Style="{StaticResource BodyTextBlockStyle}"
+                                   VerticalAlignment="Center"/>
+                        <controls:ComboBox x:Name="ProfileCombo"
+                                           Width="280"
+                                           PlaceholderText="Sélectionner un profil…"
+                                           IsEnabled="False"/>
+                        <controls:Button x:Name="ActivateProfileBtn"
+                                         Content="Activer"
+                                         IsEnabled="False"
+                                         Style="{StaticResource AccentButtonStyle}"/>
+                    </StackPanel>
+
+                    <!-- Status: right-aligned, secondary typography. A long
+                         profile name in the selector must not squeeze it out. -->
+                    <TextBlock x:Name="StatusText"
+                               Grid.Column="3"
+                               Text="SDR · MHC2"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               VerticalAlignment="Center"
+                               TextAlignment="Right"
+                               TextWrapping="Wrap"
+                               MaxLines="2"
+                               TextTrimming="CharacterEllipsis"
+                               MaxWidth="420"/>
+                </Grid>
+
+                <Rectangle Grid.Row="1"
+                           Height="1"
+                           Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+                           Margin="0,10,0,12"/>
+
+                <!-- Main content: preview + adjustments -->
+                <Grid Grid.Row="2" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="PreviewColumn" Width="420"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Preview panel: hidden on the Options tab, where the
+                         adjustment column takes the full width. -->
+                    <StackPanel x:Name="PreviewPanel" Grid.Column="0" Spacing="12">
+                        <TextBlock x:Name="PreviewTitle"
+                                   Text="Aperçu"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"/>
+
+                        <!-- Before/After preview -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                CornerRadius="8"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1">
+                            <Grid x:Name="PreviewGrid">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Live swatches: original palette on the left, adjusted on the right. -->
+                                <StackPanel Grid.Column="0"
+                                            Spacing="4"
+                                            Padding="12,12,6,12">
+                                    <TextBlock x:Name="BeforeLabel"
+                                               Text="Avant"
+                                               HorizontalAlignment="Center"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <Grid x:Name="BeforeSwatches"/>
+                                </StackPanel>
+
+                                <!-- Divider -->
+                                <Rectangle Grid.Column="1"
+                                           Width="1"
+                                           Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                           VerticalAlignment="Stretch"
+                                           Margin="0,12"/>
+
+                                <StackPanel Grid.Column="2"
+                                            Spacing="4"
+                                            Padding="6,12,12,12">
+                                    <TextBlock x:Name="AfterLabel"
+                                               Text="Après"
+                                               HorizontalAlignment="Center"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                    <Grid x:Name="AfterSwatches"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Color bars preview: rebuilt live in code-behind (ColorBarsGrid). -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                CornerRadius="8"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                Padding="12"
+                                Height="60">
+                            <Grid x:Name="ColorBarsGrid"/>
+                        </Border>
+
+                        <!-- Gamma curve display -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                CornerRadius="8"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                Padding="12"
+                                Height="140">
+                            <controls:Canvas x:Name="CurveCanvas"
+                                             Width="380"
+                                             Height="110"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Adjustment panel: Basic / Advanced switch on the
+                         NavigationView selection (see RootNav_SelectionChanged). -->
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Basic adjustments. The right padding keeps the rows
+                             clear of the vertical scroll bar, which floats over
+                             the content. -->
+                        <controls:ScrollViewer x:Name="BasicScroll" Grid.Row="0"
+                                               VerticalScrollBarVisibility="Auto"
+                                               Padding="0,0,22,0">
+                            <StackPanel x:Name="BasicPanel" Spacing="12" Visibility="Visible">
+                                <!-- Lumière section. Rows are created in code
+                                     (AdjustmentSliderRow) so each slider has a
+                                     live value and an exact-entry box. -->
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="8"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="LightHeader"
+                                                   Text="Lumière"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <StackPanel x:Name="LightRows" Spacing="2"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Couleur section -->
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="8"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="ColorHeader"
+                                                   Text="Couleur"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <StackPanel x:Name="ColorRows" Spacing="2"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </controls:ScrollViewer>
+
+                        <!-- Advanced adjustments tab (hidden by default) -->
+                        <controls:ScrollViewer x:Name="AdvancedScroll" Grid.Row="0"
+                                               VerticalScrollBarVisibility="Auto"
+                                               Padding="0,0,22,0"
+                                               Visibility="Collapsed">
+                            <StackPanel x:Name="AdvancedPanel" Spacing="12" Visibility="Visible">
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="8"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="LevelHeader"
+                                                   Text="Niveaux"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <StackPanel x:Name="LevelRows" Spacing="2"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="8"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="GainHeader"
+                                                   Text="Gains"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <StackPanel x:Name="GainRows" Spacing="2"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="8"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock x:Name="FilterHeader"
+                                                   Text="Filtre"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <StackPanel x:Name="FilterRows" Spacing="2"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </controls:ScrollViewer>
+
+                        <!-- Options page (hidden by default): interface language. -->
+                        <controls:ScrollViewer x:Name="OptionsScroll" Grid.Row="0"
+                                               VerticalScrollBarVisibility="Auto"
+                                               Padding="0,0,22,0"
+                                               Visibility="Collapsed">
+                            <StackPanel Spacing="12">
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="8"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock x:Name="LanguageTitle"
+                                                   Text="Langue de l'interface"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <TextBlock x:Name="LanguageDesc"
+                                                   Text="Le changement est appliqué immédiatement et conservé pour les prochaines sessions."
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap"/>
+                                        <controls:RadioButton x:Name="FrenchRadio"
+                                                              Content="Français"
+                                                              GroupName="InterfaceLanguage"
+                                                              IsChecked="True"/>
+                                        <controls:RadioButton x:Name="EnglishRadio"
+                                                              Content="English"
+                                                              GroupName="InterfaceLanguage"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                        CornerRadius="8"
+                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        Padding="12">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock x:Name="DeleteTitle"
+                                                   Text="Suppression de profil"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                                        <TextBlock x:Name="DeleteDesc"
+                                                   Text="Choisissez un profil ICC créé par TeinteLab, sur n'importe quel écran, puis supprimez-le. Le fichier ICC associé est effacé en même temps."
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   TextWrapping="Wrap"/>
+                                        <controls:ComboBox x:Name="DeleteCombo"
+                                                           PlaceholderText="Sélectionner un profil…"
+                                                           HorizontalAlignment="Stretch"/>
+                                        <controls:Button x:Name="DeleteProfileBtn"
+                                                         Content="Supprimer"
+                                                         IsEnabled="False"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </controls:ScrollViewer>
+                    </Grid>
+                </Grid>
+
+                <!-- Footer: action buttons -->
+                <Grid Grid.Row="3" ColumnSpacing="12" Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                        <controls:Button x:Name="ResetBtn"
+                                         Content="Réinitialiser"/>
+                        <controls:Button x:Name="CancelBtn"
+                                         Content="Neutre"
+                                         IsEnabled="False"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
+                        <controls:Button x:Name="SaveBtn"
+                                         Content="Enregistrer sous…"
+                                         IsEnabled="False"
+                                         Style="{StaticResource AccentButtonStyle}"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </controls:NavigationView>
+    </Grid>
+</Window>
