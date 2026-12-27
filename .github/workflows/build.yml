@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Each step runs even if an earlier one failed, so a single run shows
+      # everything that is broken.
+      - name: Test TeinteLab.Color
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/TeinteLab.Color.Tests/TeinteLab.Color.Tests.csproj -c Release
+
+      - name: Test TeinteLab.Icc
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/TeinteLab.Icc.Tests/TeinteLab.Icc.Tests.csproj -c Release
+
+      # The Integration tests need a real display, which CI runners may not have.
+      - name: Test TeinteLab.Windows
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/TeinteLab.Windows.Tests/TeinteLab.Windows.Tests.csproj -c Release --filter "Category!=Integration"
+
+      - name: Publish the app
+        if: ${{ !cancelled() }}
+        run: dotnet publish src/TeinteLab.App/TeinteLab.App.csproj -c Release

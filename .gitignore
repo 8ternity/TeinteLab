@@ -60,6 +60,8 @@ $RECYCLE.BIN/
 # Generated profiles and captures
 *.icm
 *.icc
+# Git ignores case on Windows, so "*.icc" also matches this source folder.
+!src/TeinteLab.Icc/
 *.cube
 !tests/**/Fixtures/*.icm
 !tests/**/Fixtures/*.icc
