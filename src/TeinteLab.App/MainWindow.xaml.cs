@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window
         var informational = typeof(MainWindow).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var version = string.IsNullOrWhiteSpace(informational)
-            ? "0.5.7"
+            ? "0.5.8"
             : informational.Split('+')[0];
         VersionText.Text = $"v{version}";
 
@@ -419,6 +419,42 @@ public sealed partial class MainWindow : Window
 
         try
         {
+            // Remove the Windows-side association and installed copy first:
+            // deleting only the local JSON/ICC used to leave the profile in
+            // the system colour directory and in the display's association
+            // list forever. Best effort: local deletion below proceeds even
+            // when the Windows side cannot be cleaned (e.g. no admin rights).
+            if (IsTeinteLabProfile(profile.IccFileName))
+            {
+                try
+                {
+                    var display = _displays.FirstOrDefault(candidate =>
+                        string.Equals(
+                            DisplayProfileKey.ForDisplay(candidate),
+                            entry.FolderKey,
+                            StringComparison.OrdinalIgnoreCase));
+
+                    if (display is not null)
+                    {
+                        _safetyService.RemoveProfile(
+                            display,
+                            profile.IccFileName,
+                            _profileService.GetUserScope(display.Id));
+                    }
+
+                    _profileService.UninstallProfile(profile.IccFileName, deleteFile: true);
+                }
+                catch (Win32Exception)
+                {
+                    // Uninstalling from the system colour directory needs
+                    // admin rights; the local files are still deleted.
+                }
+                catch (InvalidOperationException)
+                {
+                    // Not associated (or already uninstalled).
+                }
+            }
+
             _profileStore.Delete(entry.FolderKey, profile.Key);
 
             // Only ever delete files TeinteLab wrote: never a foreign ICC

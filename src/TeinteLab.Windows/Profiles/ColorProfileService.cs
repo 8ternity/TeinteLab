@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using TeinteLab.Windows.Displays;
 using TeinteLab.Windows.Interop;
 
@@ -134,6 +135,13 @@ public sealed class ColorProfileService
     /// Installs an ICC profile for the local machine. Requires administrator
     /// rights because the profile is copied to the system colour directory.
     /// </summary>
+    /// <remarks>
+    /// Re-installing a profile whose file name is already present in the
+    /// system colour directory does <b>not</b> refresh the installed copy:
+    /// <c>InstallColorProfileW</c> reports success but leaves the old file
+    /// in place. When the source differs from the installed copy, the old
+    /// one is uninstalled first so Windows really gets the new content.
+    /// </remarks>
     public void InstallProfile(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -142,11 +150,89 @@ public sealed class ColorProfileService
             throw new FileNotFoundException("ICC profile not found.", path);
         }
 
+        var installedPath = SpoolPathFor(Path.GetFileName(path));
+        if (string.Equals(
+                Path.GetFullPath(path),
+                Path.GetFullPath(installedPath),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (File.Exists(installedPath))
+        {
+            if (SameContent(path, installedPath))
+            {
+                return;
+            }
+
+            ReplaceInstalledProfile(Path.GetFileName(path), installedPath);
+        }
+
         if (ColorProfileNative.InstallColorProfile(null, path) == 0)
         {
             throw new Win32Exception(
                 Marshal.GetLastWin32Error(),
                 "InstallColorProfileW failed. TeinteLab must run as administrator to install profiles.");
+        }
+    }
+
+    /// <summary>Where Windows copies an installed profile: the system colour directory.</summary>
+    public static string SpoolPathFor(string profileFileName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(profileFileName);
+        return Path.Combine(
+            Environment.SystemDirectory,
+            "spool",
+            "drivers",
+            "color",
+            profileFileName);
+    }
+
+    private static bool SameContent(string first, string second)
+    {
+        try
+        {
+            using var firstStream = File.OpenRead(first);
+            using var secondStream = File.OpenRead(second);
+            return SHA256.HashData(firstStream)
+                .AsSpan()
+                .SequenceEqual(SHA256.HashData(secondStream));
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private void ReplaceInstalledProfile(string profileFileName, string installedPath)
+    {
+        try
+        {
+            UninstallProfile(profileFileName, deleteFile: true);
+            return;
+        }
+        catch (Win32Exception)
+        {
+            // Fall through to a direct removal: the association is by file
+            // name and the new copy is installed immediately afterwards.
+        }
+
+        try
+        {
+            File.Delete(installedPath);
+        }
+        catch (IOException)
+        {
+            // The install below will still report the real outcome.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same as above.
         }
     }
 

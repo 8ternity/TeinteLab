@@ -65,8 +65,7 @@ public sealed class SafetyService
 
         try
         {
-            profiles.Associate(display.Id, profileName, scope, setAsDefault: true, advancedColor);
-            profiles.SetDefault(display.Id, profileName, scope, subtype);
+            AssociateAsDefault(display.Id, profileName, scope, subtype, advancedColor);
             VerifyDefault(display.Id, profileName, scope, subtype);
         }
         catch
@@ -172,14 +171,12 @@ public sealed class SafetyService
 
         if (!string.IsNullOrEmpty(entry.PreviousProfile))
         {
-            profiles.Associate(
+            AssociateAsDefault(
                 entry.Display,
                 entry.PreviousProfile,
                 entry.Scope,
-                setAsDefault: true,
+                entry.Subtype,
                 entry.WasAdvancedColor);
-
-            profiles.SetDefault(entry.Display, entry.PreviousProfile, entry.Scope, entry.Subtype);
             return;
         }
 
@@ -188,6 +185,76 @@ public sealed class SafetyService
             profiles.Disassociate(entry.Display, entry.AppliedProfile, entry.Scope, entry.WasAdvancedColor);
         }
     }
+
+    /// <summary>
+    /// Associates <paramref name="profileName"/> as the display default. First
+    /// dissociates every other TeinteLab profile still associated with the
+    /// display: <c>ColorProfileAddDisplayAssociation</c> only adds entries, so
+    /// without this each activation or save-as left another copy behind and
+    /// Windows (and colour tools such as X-Rite) listed the same display
+    /// several times.
+    /// </summary>
+    private void AssociateAsDefault(
+        DisplayId display,
+        string profileName,
+        ProfileScope scope,
+        ProfileSubtype subtype,
+        bool advancedColor)
+    {
+        PruneStaleAssociations(display, profileName, scope);
+        profiles.Associate(display, profileName, scope, setAsDefault: true, advancedColor);
+        profiles.SetDefault(display, profileName, scope, subtype);
+    }
+
+    /// <summary>
+    /// Best-effort removal of stale TeinteLab associations in both scopes:
+    /// a display whose scope changed since an older association was made
+    /// keeps entries in the other scope too. A failed removal never blocks
+    /// the association that follows.
+    /// </summary>
+    private void PruneStaleAssociations(DisplayId display, string targetProfile, ProfileScope scope)
+    {
+        foreach (var candidateScope in new[] { scope, OtherScope(scope) })
+        {
+            IReadOnlyList<string> associated;
+            try
+            {
+                associated = profiles.GetAssociatedProfiles(display, candidateScope);
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+            catch (Win32Exception)
+            {
+                continue;
+            }
+
+            foreach (var stale in TeinteLabProfileNames.GetStaleAssociations(associated, targetProfile))
+            {
+                // An entry may have been added for SDR or advanced colour;
+                // removing with the wrong flag is a no-op failure, not an error.
+                foreach (var advancedColor in new[] { false, true })
+                {
+                    try
+                    {
+                        profiles.Disassociate(display, stale, candidateScope, advancedColor);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Already removed, or not associated under this flag.
+                    }
+                    catch (Win32Exception)
+                    {
+                        // Same as above.
+                    }
+                }
+            }
+        }
+    }
+
+    private static ProfileScope OtherScope(ProfileScope scope) =>
+        scope == ProfileScope.SystemWide ? ProfileScope.CurrentUser : ProfileScope.SystemWide;
 
     private void VerifyDefault(
         DisplayId display,
