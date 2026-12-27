@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>TeinteLab.Icc</RootNamespace>
+    <AssemblyName>TeinteLab.Icc</AssemblyName>
+    <Description>Managed ICC and MHC2 profile writer/reader for TeinteLab.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TeinteLab.Color\TeinteLab.Color.csproj" />
+  </ItemGroup>
+
+</Project>
