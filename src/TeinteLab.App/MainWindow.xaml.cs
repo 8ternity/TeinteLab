@@ -425,37 +425,13 @@ public sealed partial class MainWindow : Window
             // Remove the Windows-side association and installed copy first:
             // deleting only the local JSON/ICC used to leave the profile in
             // the system colour directory and in the display's association
-            // list forever. Best effort: local deletion below proceeds even
-            // when the Windows side cannot be cleaned (e.g. no admin rights).
-            if (IsTeinteLabProfile(profile.IccFileName))
+            // list forever. If that fails, keep the local files so the user
+            // can still see the profile and try again.
+            DeleteProfileBtn.IsEnabled = false;
+            if (IsTeinteLabProfile(profile.IccFileName)
+                && !await RemoveFromWindowsAsync(profile.IccFileName))
             {
-                try
-                {
-                    var display = _displays.FirstOrDefault(candidate =>
-                        string.Equals(
-                            DisplayProfileKey.ForDisplay(candidate),
-                            entry.FolderKey,
-                            StringComparison.OrdinalIgnoreCase));
-
-                    if (display is not null)
-                    {
-                        _safetyService.RemoveProfile(
-                            display,
-                            profile.IccFileName,
-                            _profileService.GetUserScope(display.Id));
-                    }
-
-                    _profileService.UninstallProfile(profile.IccFileName, deleteFile: true);
-                }
-                catch (Win32Exception)
-                {
-                    // Uninstalling from the system colour directory needs
-                    // admin rights; the local files are still deleted.
-                }
-                catch (InvalidOperationException)
-                {
-                    // Not associated (or already uninstalled).
-                }
+                return;
             }
 
             _profileStore.Delete(entry.FolderKey, profile.Key);
@@ -479,7 +455,16 @@ public sealed partial class MainWindow : Window
                     entry.FolderKey,
                     StringComparison.OrdinalIgnoreCase))
             {
-                RefreshProfiles(GetActiveIcc(_selectedDisplay));
+                if (string.Equals(profile.Key, _currentProfileKey, StringComparison.Ordinal))
+                {
+                    // The edited profile is gone: load the one that replaces it
+                    // so its values are not saved into another profile.
+                    LoadDisplayProfile(_selectedDisplay);
+                }
+                else
+                {
+                    RefreshProfiles(GetActiveIcc(_selectedDisplay));
+                }
             }
 
             StatusText.Text = Loc.Get("StatusProfileDeleted", profile.Name);
@@ -488,6 +473,37 @@ public sealed partial class MainWindow : Window
         {
             StatusText.Text = Loc.Get("StatusDeleteFailed", ex.Message);
         }
+        finally
+        {
+            DeleteProfileBtn.IsEnabled = DeleteCombo.SelectedItem is DeleteProfileOption;
+        }
+    }
+
+    /// <summary>
+    /// Removes a TeinteLab profile from Windows, asking for administrator
+    /// rights when they are needed. Returns false, with the reason in the
+    /// status bar, when the profile is still there.
+    /// </summary>
+    private async Task<bool> RemoveFromWindowsAsync(string iccFileName)
+    {
+        var remover = new ProfileRemover(_profileService, _safetyService);
+        var elevated = IsElevated();
+        if (remover.TryRemove(_displays, iccFileName, elevated))
+        {
+            return true;
+        }
+
+        if (elevated)
+        {
+            StatusText.Text = Loc.Get("StatusDeleteStillInstalled");
+            return false;
+        }
+
+        return await RunElevatedAsync(
+            ["--remove-profile", iccFileName],
+            unavailableKey: "StatusDeleteAdminRequired",
+            refusedKey: "StatusDeleteAdminRequired",
+            failedKey: "StatusDeleteFailed");
     }
 
     private void SyncLanguageRadios()
@@ -1656,9 +1672,8 @@ public sealed partial class MainWindow : Window
         && fileName.EndsWith(".icc", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Relaunches this executable with "runas" so the profile can be installed
-    /// and associated in the system-wide scope. Returns true when the elevated
-    /// helper reports success.
+    /// Installs and associates the profile in the system-wide scope through the
+    /// elevated helper. Returns true when the helper reports success.
     /// </summary>
     private async Task<bool> ApplyProfileElevatedAsync(string profilePath)
     {
@@ -1667,13 +1682,35 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
+        return await RunElevatedAsync(
+            [
+                "--apply-profile",
+                profilePath,
+                _selectedDisplay.Id.AdapterLuid.ToString(CultureInfo.InvariantCulture),
+                _selectedDisplay.Id.SourceId.ToString(CultureInfo.InvariantCulture),
+            ],
+            unavailableKey: "StatusSystemScope",
+            refusedKey: "StatusAdminRefused",
+            failedKey: "StatusApplyFailed");
+    }
+
+    /// <summary>
+    /// Relaunches this executable with "runas" and waits for it. The status
+    /// file path is added as the last argument. Returns true on success; any
+    /// failure is shown in the status bar with the given messages.
+    /// </summary>
+    private async Task<bool> RunElevatedAsync(
+        IReadOnlyList<string> arguments,
+        string unavailableKey,
+        string refusedKey,
+        string failedKey)
+    {
         var exePath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exePath)
             || !string.Equals(Path.GetExtension(exePath), ".exe", StringComparison.OrdinalIgnoreCase)
             || string.Equals(Path.GetFileName(exePath), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
         {
-            StatusText.Text =
-                Loc.Get("StatusSystemScope");
+            StatusText.Text = Loc.Get(unavailableKey);
             return false;
         }
 
@@ -1692,10 +1729,11 @@ public sealed partial class MainWindow : Window
             UseShellExecute = true,
             Verb = "runas",
         };
-        startInfo.ArgumentList.Add("--apply-profile");
-        startInfo.ArgumentList.Add(profilePath);
-        startInfo.ArgumentList.Add(_selectedDisplay.Id.AdapterLuid.ToString(CultureInfo.InvariantCulture));
-        startInfo.ArgumentList.Add(_selectedDisplay.Id.SourceId.ToString(CultureInfo.InvariantCulture));
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
         startInfo.ArgumentList.Add(statusFile);
 
         try
@@ -1715,17 +1753,17 @@ public sealed partial class MainWindow : Window
             }
 
             var detail = ReadStatusFile(statusFile) ?? $"code {process.ExitCode}";
-            StatusText.Text = Loc.Get("StatusApplyFailed", detail);
+            StatusText.Text = Loc.Get(failedKey, detail);
             return false;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            StatusText.Text = Loc.Get("StatusAdminRefused");
+            StatusText.Text = Loc.Get(refusedKey);
             return false;
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusApplyFailed", ex.Message);
+            StatusText.Text = Loc.Get(failedKey, ex.Message);
             return false;
         }
     }

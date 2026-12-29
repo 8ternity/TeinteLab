@@ -67,8 +67,8 @@ public static class Loc
                 ("Le profil « {0} » ({1}) et son fichier ICC seront supprimés définitivement.",
                  "The profile \"{0}\" ({1}) and its ICC file will be permanently deleted."),
             ["DeleteActiveWarning"] =
-                ("Ce profil est actuellement actif sur un écran : l'association Windows restera sur un fichier supprimé.",
-                 "This profile is currently active on a display: the Windows association will keep pointing at a deleted file."),
+                ("Ce profil est actuellement actif sur un écran : sa correction des couleurs sera retirée.",
+                 "This profile is currently active on a display: its color correction will be removed."),
             ["DeleteFinalTitle"] = ("Confirmer la suppression définitive ?", "Confirm permanent deletion?"),
             ["DeleteFinalContent"] =
                 ("Cette action est irréversible. Le profil « {0} » ne pourra pas être récupéré.",
@@ -76,6 +76,12 @@ public static class Loc
             ["DeleteFinal"] = ("Supprimer définitivement", "Delete permanently"),
             ["StatusProfileDeleted"] = ("Profil « {0} » supprimé.", "Profile \"{0}\" deleted."),
             ["StatusDeleteFailed"] = ("Échec de la suppression : {0}", "Deletion failed: {0}"),
+            ["StatusDeleteAdminRequired"] =
+                ("Suppression annulée : l'autorisation administrateur est nécessaire pour retirer ce profil de Windows.",
+                 "Deletion cancelled: administrator permission is needed to remove this profile from Windows."),
+            ["StatusDeleteStillInstalled"] =
+                ("Suppression annulée : Windows n'a pas retiré ce profil.",
+                 "Deletion cancelled: Windows did not remove this profile."),
 
             // Slider rows.
             ["RowBrightness"] = ("Luminosité (%)", "Brightness (%)"),

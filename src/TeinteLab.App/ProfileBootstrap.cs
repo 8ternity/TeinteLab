@@ -62,6 +62,33 @@ internal static class ProfileBootstrap
         }
     }
 
+    /// <summary>
+    /// Removes a TeinteLab profile from every display and from the system
+    /// colour directory. Returns 0 on success and 1 on failure.
+    /// </summary>
+    public static int Remove(string iccFileName, string statusFile)
+    {
+        try
+        {
+            var profiles = new ColorProfileService();
+            var remover = new ProfileRemover(profiles, new SafetyService(new SafetyJournal(), profiles));
+
+            if (!remover.TryRemove(new DisplayService().EnumerateDisplays(), iccFileName, elevated: true))
+            {
+                WriteStatus(statusFile, "Windows n'a pas retiré le profil.");
+                return 1;
+            }
+
+            WriteStatus(statusFile, "OK");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            WriteStatus(statusFile, ex.Message);
+            return 1;
+        }
+    }
+
     private static void WriteStatus(string path, string message)
     {
         try
