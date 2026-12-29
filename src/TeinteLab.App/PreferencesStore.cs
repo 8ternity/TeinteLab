@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace TeinteLab.App;
@@ -5,7 +6,7 @@ namespace TeinteLab.App;
 /// <summary>
 /// Persists user preferences (currently just the interface language) as JSON
 /// under <c>%LocalAppData%\TeinteLab\preferences.json</c>. Reads and writes
-/// are best-effort: a missing or corrupt file falls back to French.
+/// are best-effort: without a saved choice the interface follows Windows.
 /// </summary>
 internal static class PreferencesStore
 {
@@ -14,24 +15,35 @@ internal static class PreferencesStore
         "TeinteLab",
         "preferences.json");
 
+    /// <summary>The language chosen by the user, or the Windows one.</summary>
     public static AppLanguage LoadLanguage()
     {
+        var systemLanguage = FromCulture(CultureInfo.CurrentUICulture);
         try
         {
             if (!File.Exists(PreferencesPath))
             {
-                return AppLanguage.French;
+                return systemLanguage;
             }
 
             using var stream = File.OpenRead(PreferencesPath);
             var preferences = JsonSerializer.Deserialize<PreferencesFile>(stream);
-            return preferences?.Language is "en" ? AppLanguage.English : AppLanguage.French;
+            return preferences?.Language switch
+            {
+                "en" => AppLanguage.English,
+                "fr" => AppLanguage.French,
+                _ => systemLanguage,
+            };
         }
         catch
         {
-            return AppLanguage.French;
+            return systemLanguage;
         }
     }
+
+    /// <summary>French for any French variant, English for everything else.</summary>
+    internal static AppLanguage FromCulture(CultureInfo culture) =>
+        culture.TwoLetterISOLanguageName == "fr" ? AppLanguage.French : AppLanguage.English;
 
     public static void SaveLanguage(AppLanguage language)
     {

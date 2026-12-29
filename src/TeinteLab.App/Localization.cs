@@ -13,8 +13,8 @@ public enum AppLanguage
 /// Lightweight, dependency-free localization. Every user-visible string lives
 /// here as a (French, English) pair; <see cref="Get"/> returns the active
 /// language's value (French when a key is missing). The active language is
-/// restored from <see cref="PreferencesStore"/> at startup and saved whenever
-/// the user changes it in the Options pane.
+/// restored from <see cref="PreferencesStore"/> at startup, following Windows
+/// until the user picks one in the Options pane.
 /// </summary>
 public static class Loc
 {
@@ -201,6 +201,12 @@ public static class Loc
         var format = Current == AppLanguage.English ? pair.English : pair.French;
         return args.Length == 0 ? format : string.Format(CultureInfo.CurrentCulture, format, args);
     }
+
+    /// <summary>
+    /// Loads the startup language without saving it, so the interface keeps
+    /// following Windows until the user makes a choice.
+    /// </summary>
+    public static void Initialize() => Current = PreferencesStore.LoadLanguage();
 
     /// <summary>Switches the active language and persists the choice.</summary>
     public static void SetLanguage(AppLanguage language)
