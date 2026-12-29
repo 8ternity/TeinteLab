@@ -27,6 +27,9 @@ public sealed partial class MainWindow : Window
     private readonly List<DisplayInfo> _displays = new();
     private DisplayInfo? _selectedDisplay;
     private AdjustmentSettings _settings = AdjustmentSettings.Neutral;
+
+    // Settings of the selected profile as last saved. When that profile is the
+    // active one, this is also the look Windows is already applying.
     private AdjustmentSettings _originalSettings = AdjustmentSettings.Neutral;
     private bool _initialized;
     private Brush? _curveBrush;
@@ -763,16 +766,10 @@ public sealed partial class MainWindow : Window
             _profiles = _profileStore.List(display, activeIcc).ToList();
             _currentProfileKey = ResolveProfileKey(activeIcc);
 
-            var profile = CurrentProfile;
-            var isActive = profile is not null && IsSameProfileFile(profile.IccFileName, activeIcc);
-
-            // When the selected profile's ICC file is already associated with
-            // the display, Windows applies its matrix/LUT directly: start the
-            // editor at neutral so reopening the app does not double-apply the
-            // same adjustments via the live gamma ramp.
-            _settings = isActive
-                ? AdjustmentSettings.Neutral
-                : profile?.Settings ?? AdjustmentSettings.Neutral;
+            // Always show the saved values, even when the profile is active:
+            // starting from neutral made the next save overwrite the profile
+            // with only the latest change.
+            _settings = CurrentProfile?.Settings ?? AdjustmentSettings.Neutral;
             _originalSettings = _settings;
             SyncSlidersToSettings();
             UpdatePreview();
@@ -930,24 +927,9 @@ public sealed partial class MainWindow : Window
         var isActive = IsSameProfileFile(loaded.IccFileName, activeIcc);
         _currentProfileIsActive = isActive;
         _inactivePreviewHintShown = false;
-        if (isActive)
-        {
-            // Windows already applies the active ICC profile: keep the editor
-            // at zero so the gamma ramp does not apply it a second time.
-            ResetEditorToNeutral(_selectedDisplay.GdiDeviceName);
-        }
-        else
-        {
-            _settings = loaded.Settings;
-            _originalSettings = _settings;
-            SyncSlidersToSettings();
-            UpdatePreview();
-            // Display only: sliders and in-app preview show the profile,
-            // but the live gamma ramp stays untouched until the profile
-            // is activated.
-            CancelPendingLiveUpdate();
-            ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
-        }
+        // Display only: sliders and in-app preview show the profile. The live
+        // gamma ramp stays at identity until the user edits the active profile.
+        ShowSavedSettings(loaded.Settings, _selectedDisplay.GdiDeviceName);
 
         UpdateActivateButton(activeIcc);
         StatusText.Text = isActive
@@ -998,10 +980,9 @@ public sealed partial class MainWindow : Window
                 _safetyService.ApplyProfile(_selectedDisplay, profile.IccFileName, scope);
             }
 
-            // The newly activated ICC profile now carries the look; clear the
-            // sliders and live gamma ramp so nothing is applied twice.
-            _livePreviewBroken = false;
-            ResetEditorToNeutral(_selectedDisplay.GdiDeviceName);
+            // The newly activated ICC profile now carries the look: show its
+            // saved values and clear the live ramp so nothing is applied twice.
+            ShowSavedSettings(profile.Settings, _selectedDisplay.GdiDeviceName);
 
             var activeIcc = GetActiveIcc(_selectedDisplay);
             UpdateProfileCombo(activeIcc);
@@ -1643,12 +1624,10 @@ public sealed partial class MainWindow : Window
             var saved = _profileStore.Save(_selectedDisplay, target);
             _currentProfileKey = saved.Key;
 
-            // The look now lives in the ICC profile: Windows (and every
-            // colour-managed application) applies it. Keeping the same values
-            // in the sliders would push them a second time as a gamma ramp, so
-            // the editor goes back to neutral. The profile keeps its settings
-            // on disk; only the live layer is cleared.
-            ResetEditorToNeutral(_selectedDisplay.GdiDeviceName);
+            // The look now lives in the ICC profile, so the live ramp goes back
+            // to identity. The sliders keep the saved values: the next edit
+            // starts from them.
+            ShowSavedSettings(saved.Settings, _selectedDisplay.GdiDeviceName);
 
             RefreshProfiles(GetActiveIcc(_selectedDisplay));
 
@@ -1845,7 +1824,11 @@ public sealed partial class MainWindow : Window
         return timer;
     }
 
-    /// <summary>Pushes the current settings to the selected monitor as a gamma ramp.</summary>
+    /// <summary>
+    /// Previews the current settings on the selected monitor. Windows already
+    /// applies the saved look through the active ICC profile, so the gamma ramp
+    /// only carries the difference.
+    /// </summary>
     private void ApplyLiveAdjustments()
     {
         // Direct callers (reset / cancel) also respect the active-profile
@@ -1858,7 +1841,10 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var result = GammaRampService.ApplyLive(_selectedDisplay.GdiDeviceName, _settings);
+            var result = GammaRampService.ApplyLive(
+                _selectedDisplay.GdiDeviceName,
+                _settings,
+                _originalSettings);
             if (result == GammaRampService.LiveApplyResult.ClampedToDriverLimits)
             {
                 StatusText.Text =
@@ -1885,12 +1871,16 @@ public sealed partial class MainWindow : Window
         _liveUpdateTimer?.Stop();
     }
 
-    private void ResetEditorToNeutral(string? gdiDeviceName)
+    /// <summary>
+    /// Shows a profile's saved settings in the editor and clears any unsaved
+    /// live preview from the monitor.
+    /// </summary>
+    private void ShowSavedSettings(AdjustmentSettings saved, string? gdiDeviceName)
     {
         CancelPendingLiveUpdate();
         _livePreviewBroken = false;
-        _settings = AdjustmentSettings.Neutral;
-        _originalSettings = AdjustmentSettings.Neutral;
+        _settings = saved;
+        _originalSettings = saved;
         SyncSlidersToSettings();
         UpdatePreview();
         ResetLiveAdjustments(gdiDeviceName);
@@ -1922,28 +1912,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // Windows does not apply ICC profile data to the SDR desktop outside
-        // advanced colour mode, so the gamma ramp is what keeps the look on
-        // screen. Leave the monitor matching the committed adjustments (the
-        // selected profile as it was saved); unsaved slider experiments are
-        // discarded. The ramp only ever carries live edits for the profile
-        // Windows associates with the display: closing on a non-active profile
-        // restores the identity ramp so the active ICC's look shows instead
-        // of the selected profile's saved adjustments.
-        var committed = _originalSettings;
-        if (!_currentProfileIsActive || committed.IsProfileNeutral)
-        {
-            ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
-            return;
-        }
-
-        try
-        {
-            GammaRampService.Apply(_selectedDisplay.GdiDeviceName, committed);
-        }
-        catch (Exception)
-        {
-            ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
-        }
+        // The active ICC profile keeps carrying the saved look. The gamma ramp
+        // only previews unsaved edits, which are discarded on exit.
+        ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
     }
 }

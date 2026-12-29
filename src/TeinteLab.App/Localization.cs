@@ -117,14 +117,14 @@ public static class Loc
             ["StatusProfileError"] = ("Erreur profil : {0}", "Profile error: {0}"),
             ["StatusNoMhc2"] = ("Pas MHC2", "No MHC2"),
             ["StatusProfileSelectedActive"] =
-                ("Profil « {0} » sélectionné (déjà actif sur cet écran — réglages à zéro)",
-                 "Profile \"{0}\" selected (already active on this display — settings zeroed)"),
+                ("Profil « {0} » sélectionné (déjà actif sur cet écran)",
+                 "Profile \"{0}\" selected (already active on this display)"),
             ["StatusProfileLoaded"] =
                 ("Profil « {0} » chargé — cliquez sur Activer pour l'associer à l'écran",
                  "Profile \"{0}\" loaded — click Activate to associate it with the display"),
             ["StatusActivated"] =
-                ("Profil « {0} » activé sur {1} — réglages remis à zéro",
-                 "Profile \"{0}\" activated on {1} — settings zeroed"),
+                ("Profil « {0} » activé sur {1}",
+                 "Profile \"{0}\" activated on {1}"),
             ["StatusAdminRequired"] =
                 ("Activation impossible : lancez TeinteLab en tant qu'administrateur.",
                  "Cannot activate: run TeinteLab as administrator."),
@@ -160,11 +160,11 @@ public static class Loc
             ["StatusInvalidProfile"] =
                 ("Profil invalide, installation annulée : {0}", "Invalid profile, installation cancelled: {0}"),
             ["StatusSaved"] =
-                ("Profil « {0} » enregistré et appliqué sur {1} — réglages remis à zéro (le profil ICC porte les modifications)",
-                 "Profile \"{0}\" saved and applied to {1} — settings zeroed (the ICC profile carries the changes)"),
+                ("Profil « {0} » enregistré et appliqué sur {1}",
+                 "Profile \"{0}\" saved and applied to {1}"),
             ["StatusOverwritten"] =
-                ("Profil « {0} » écrasé avec les nouveaux réglages sur {1} — réglages remis à zéro (le profil ICC porte les modifications)",
-                 "Profile \"{0}\" overwritten with the new settings on {1} — settings zeroed (the ICC profile carries the changes)"),
+                ("Profil « {0} » écrasé avec les nouveaux réglages sur {1}",
+                 "Profile \"{0}\" overwritten with the new settings on {1}"),
             ["StatusInstallAdmin"] =
                 ("Installation impossible : lancez TeinteLab en tant qu'administrateur.",
                  "Installation failed: run TeinteLab as administrator."),
