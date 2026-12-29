@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window
     private DisplayInfo? _selectedDisplay;
     private AdjustmentSettings _settings = AdjustmentSettings.Neutral;
     private AdjustmentSettings _originalSettings = AdjustmentSettings.Neutral;
+    private readonly StatusLog _statusLog = new();
     private bool _initialized;
     private Brush? _curveBrush;
     private DispatcherQueueTimer? _liveUpdateTimer;
@@ -265,6 +266,7 @@ public sealed partial class MainWindow : Window
         PreviewTitle.Text = Loc.Get("PreviewTitle");
         BeforeLabel.Text = Loc.Get("Before");
         AfterLabel.Text = Loc.Get("After");
+        StatusLogTitle.Text = Loc.Get("StatusLogTitle");
 
         LightHeader.Text = Loc.Get("SectionLight");
         ColorHeader.Text = Loc.Get("SectionColor");
@@ -386,7 +388,7 @@ public sealed partial class MainWindow : Window
         catch (Exception)
         {
             // WinUI allows only one ContentDialog at a time.
-            StatusText.Text = Loc.Get("StatusDialogAlreadyOpen");
+            ShowStatus(Loc.Get("StatusDialogAlreadyOpen"));
             return;
         }
 
@@ -413,7 +415,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception)
         {
-            StatusText.Text = Loc.Get("StatusDialogAlreadyOpen");
+            ShowStatus(Loc.Get("StatusDialogAlreadyOpen"));
             return;
         }
 
@@ -479,11 +481,11 @@ public sealed partial class MainWindow : Window
                 RefreshProfiles(GetActiveIcc(_selectedDisplay));
             }
 
-            StatusText.Text = Loc.Get("StatusProfileDeleted", profile.Name);
+            ShowStatus(Loc.Get("StatusProfileDeleted", profile.Name));
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusDeleteFailed", ex.Message);
+            ShowStatus(Loc.Get("StatusDeleteFailed", ex.Message));
         }
     }
 
@@ -628,7 +630,7 @@ public sealed partial class MainWindow : Window
             root.UpdateLayout();
         }
 
-        // Everything that is not the scrolling area: header, status bar, margins.
+        // Everything that is not the scrolling area: header, footer, margins.
         var chrome = root.ActualHeight - viewport;
         var needed = chrome + Math.Max(basicExtent, advancedExtent) + 1.0;
         var missing = needed - root.ActualHeight;
@@ -686,12 +688,12 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                StatusText.Text = Loc.Get("StatusNoDisplay");
+                ShowStatus(Loc.Get("StatusNoDisplay"));
             }
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusError", ex.Message);
+            ShowStatus(Loc.Get("StatusError", ex.Message));
         }
     }
 
@@ -711,7 +713,13 @@ public sealed partial class MainWindow : Window
             parts.Add(Path.GetFileName(activeIccFileName));
         }
 
-        StatusText.Text = string.Join(" · ", parts);
+        ShowStatus($"{display.FriendlyName} : {string.Join(" · ", parts)}");
+    }
+
+    private void ShowStatus(string message)
+    {
+        _statusLog.Add(DateTime.Now, message);
+        StatusLogBox.Text = _statusLog.ToString();
     }
 
     private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -794,7 +802,7 @@ public sealed partial class MainWindow : Window
             UpdatePreview();
             ProfileCombo.IsEnabled = false;
             ActivateProfileBtn.IsEnabled = false;
-            StatusText.Text = Loc.Get("StatusProfileError", ex.Message);
+            ShowStatus(Loc.Get("StatusProfileError", ex.Message));
         }
     }
 
@@ -950,9 +958,9 @@ public sealed partial class MainWindow : Window
         }
 
         UpdateActivateButton(activeIcc);
-        StatusText.Text = isActive
+        ShowStatus(isActive
             ? Loc.Get("StatusProfileSelectedActive", loaded.Name)
-            : Loc.Get("StatusProfileLoaded", loaded.Name);
+            : Loc.Get("StatusProfileLoaded", loaded.Name));
     }
 
     /// <summary>
@@ -1005,16 +1013,15 @@ public sealed partial class MainWindow : Window
 
             var activeIcc = GetActiveIcc(_selectedDisplay);
             UpdateProfileCombo(activeIcc);
-            UpdateStatus(_selectedDisplay, activeIcc);
-            StatusText.Text = Loc.Get("StatusActivated", profile.Name, _selectedDisplay.FriendlyName);
+            ShowStatus(Loc.Get("StatusActivated", profile.Name, _selectedDisplay.FriendlyName));
         }
         catch (Win32Exception)
         {
-            StatusText.Text = Loc.Get("StatusAdminRequired");
+            ShowStatus(Loc.Get("StatusAdminRequired"));
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusActivateFailed", ex.Message);
+            ShowStatus(Loc.Get("StatusActivateFailed", ex.Message));
         }
         finally
         {
@@ -1037,7 +1044,6 @@ public sealed partial class MainWindow : Window
         }
 
         UpdateProfileCombo(activeIcc);
-        UpdateStatus(_selectedDisplay, activeIcc);
     }
 
     private void SyncSlidersToSettings()
@@ -1300,11 +1306,11 @@ public sealed partial class MainWindow : Window
         {
             var bounds = _displayService.GetMonitorBounds(_selectedDisplay.GdiDeviceName);
             _ = new IdentifyOverlayWindow(option.Number, _selectedDisplay, bounds);
-            StatusText.Text = Loc.Get("StatusIdentifying", _selectedDisplay.FriendlyName);
+            ShowStatus(Loc.Get("StatusIdentifying", _selectedDisplay.FriendlyName));
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusIdentifyFailed", ex.Message);
+            ShowStatus(Loc.Get("StatusIdentifyFailed", ex.Message));
         }
     }
 
@@ -1319,7 +1325,7 @@ public sealed partial class MainWindow : Window
         SyncSlidersToSettings();
         UpdatePreview();
         ApplyLiveAdjustments();
-        StatusText.Text = Loc.Get("StatusRestored");
+        ShowStatus(Loc.Get("StatusRestored"));
     }
 
     private void CancelBtn_Click(object sender, RoutedEventArgs e)
@@ -1331,7 +1337,7 @@ public sealed partial class MainWindow : Window
         SyncSlidersToSettings();
         UpdatePreview();
         ApplyLiveAdjustments();
-        StatusText.Text = Loc.Get("StatusZeroed");
+        ShowStatus(Loc.Get("StatusZeroed"));
     }
 
     private void RootNav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -1355,11 +1361,10 @@ public sealed partial class MainWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
 
         // The preview (before/after, colour bars, gamma curve) belongs to the
-        // adjustment tabs only: hide it on Options and give the column to the
-        // settings pane instead of leaving an empty 420 px gutter.
+        // adjustment tabs only. The message log below it stays visible: Options
+        // reports there whether a profile was deleted.
         var isOptions = string.Equals(tag, "options", StringComparison.OrdinalIgnoreCase);
         PreviewPanel.Visibility = isOptions ? Visibility.Collapsed : Visibility.Visible;
-        PreviewColumn.Width = isOptions ? GridLength.Auto : new GridLength(420);
     }
 
     private async void SaveBtn_Click(object sender, RoutedEventArgs e)
@@ -1476,7 +1481,7 @@ public sealed partial class MainWindow : Window
         {
             // WinUI allows only one ContentDialog at a time: a double click on
             // "Enregistrer sous…" would otherwise crash the app.
-            StatusText.Text = Loc.Get("StatusDialogAlreadyOpen");
+            ShowStatus(Loc.Get("StatusDialogAlreadyOpen"));
             return;
         }
 
@@ -1490,7 +1495,7 @@ public sealed partial class MainWindow : Window
 
         if (!replaceSelected && string.IsNullOrWhiteSpace(customName))
         {
-            StatusText.Text = Loc.Get("StatusSaveCancelledEmpty");
+            ShowStatus(Loc.Get("StatusSaveCancelledEmpty"));
             return;
         }
 
@@ -1570,7 +1575,7 @@ public sealed partial class MainWindow : Window
                     // settings mean there is nothing new to write.
                     if (AdjustmentSettings.ValuesEqual(existing.Settings, clamped))
                     {
-                        StatusText.Text = Loc.Get("StatusNameInUse", name);
+                        ShowStatus(Loc.Get("StatusNameInUse", name));
                         return;
                     }
 
@@ -1618,7 +1623,7 @@ public sealed partial class MainWindow : Window
                 var detail = validation.ManagedErrors.Count > 0
                     ? validation.ManagedErrors[0]
                     : $"HRESULT 0x{validation.WindowsError:X8}";
-                StatusText.Text = Loc.Get("StatusInvalidProfile", detail);
+                ShowStatus(Loc.Get("StatusInvalidProfile", detail));
                 return;
             }
 
@@ -1652,17 +1657,17 @@ public sealed partial class MainWindow : Window
 
             RefreshProfiles(GetActiveIcc(_selectedDisplay));
 
-            StatusText.Text = overwritingExisting
+            ShowStatus(overwritingExisting
                 ? Loc.Get("StatusOverwritten", saved.Name, _selectedDisplay.FriendlyName)
-                : Loc.Get("StatusSaved", saved.Name, _selectedDisplay.FriendlyName);
+                : Loc.Get("StatusSaved", saved.Name, _selectedDisplay.FriendlyName));
         }
         catch (Win32Exception)
         {
-            StatusText.Text = Loc.Get("StatusInstallAdmin");
+            ShowStatus(Loc.Get("StatusInstallAdmin"));
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusApplyFailed", ex.Message);
+            ShowStatus(Loc.Get("StatusApplyFailed", ex.Message));
         }
         finally
         {
@@ -1693,8 +1698,7 @@ public sealed partial class MainWindow : Window
             || !string.Equals(Path.GetExtension(exePath), ".exe", StringComparison.OrdinalIgnoreCase)
             || string.Equals(Path.GetFileName(exePath), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
         {
-            StatusText.Text =
-                Loc.Get("StatusSystemScope");
+            ShowStatus(Loc.Get("StatusSystemScope"));
             return false;
         }
 
@@ -1724,7 +1728,7 @@ public sealed partial class MainWindow : Window
             using var process = Process.Start(startInfo);
             if (process is null)
             {
-                StatusText.Text = Loc.Get("StatusElevatedLaunchFailed");
+                ShowStatus(Loc.Get("StatusElevatedLaunchFailed"));
                 return false;
             }
 
@@ -1736,17 +1740,17 @@ public sealed partial class MainWindow : Window
             }
 
             var detail = ReadStatusFile(statusFile) ?? $"code {process.ExitCode}";
-            StatusText.Text = Loc.Get("StatusApplyFailed", detail);
+            ShowStatus(Loc.Get("StatusApplyFailed", detail));
             return false;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            StatusText.Text = Loc.Get("StatusAdminRefused");
+            ShowStatus(Loc.Get("StatusAdminRefused"));
             return false;
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusApplyFailed", ex.Message);
+            ShowStatus(Loc.Get("StatusApplyFailed", ex.Message));
             return false;
         }
     }
@@ -1808,7 +1812,7 @@ public sealed partial class MainWindow : Window
                 && !_inactivePreviewHintShown)
             {
                 _inactivePreviewHintShown = true;
-                StatusText.Text = Loc.Get("StatusLivePreviewInactive");
+                ShowStatus(Loc.Get("StatusLivePreviewInactive"));
             }
 
             return;
@@ -1861,8 +1865,7 @@ public sealed partial class MainWindow : Window
             var result = GammaRampService.ApplyLive(_selectedDisplay.GdiDeviceName, _settings);
             if (result == GammaRampService.LiveApplyResult.ClampedToDriverLimits)
             {
-                StatusText.Text =
-                    Loc.Get("StatusPreviewClamped");
+                ShowStatus(Loc.Get("StatusPreviewClamped"));
             }
         }
         catch (Exception)
@@ -1873,8 +1876,7 @@ public sealed partial class MainWindow : Window
             if (!_livePreviewBroken)
             {
                 _livePreviewBroken = true;
-                StatusText.Text =
-                    Loc.Get("StatusGammaRefused");
+                ShowStatus(Loc.Get("StatusGammaRefused"));
             }
         }
     }

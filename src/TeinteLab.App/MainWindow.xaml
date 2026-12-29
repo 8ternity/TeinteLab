@@ -79,12 +79,10 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- Toolbar: screen selector, profile selector, status -->
+                <!-- Toolbar: screen selector, profile selector -->
                 <Grid Grid.Row="0" ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
@@ -121,20 +119,6 @@
                                          IsEnabled="False"
                                          Style="{StaticResource AccentButtonStyle}"/>
                     </StackPanel>
-
-                    <!-- Status: right-aligned, secondary typography. A long
-                         profile name in the selector must not squeeze it out. -->
-                    <TextBlock x:Name="StatusText"
-                               Grid.Column="3"
-                               Text="SDR · MHC2"
-                               Style="{StaticResource CaptionTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               VerticalAlignment="Center"
-                               TextAlignment="Right"
-                               TextWrapping="Wrap"
-                               MaxLines="2"
-                               TextTrimming="CharacterEllipsis"
-                               MaxWidth="420"/>
                 </Grid>
 
                 <Rectangle Grid.Row="1"
@@ -145,83 +129,108 @@
                 <!-- Main content: preview + adjustments -->
                 <Grid Grid.Row="2" ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="PreviewColumn" Width="420"/>
+                        <ColumnDefinition Width="420"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Preview panel: hidden on the Options tab, where the
-                         adjustment column takes the full width. -->
-                    <StackPanel x:Name="PreviewPanel" Grid.Column="0" Spacing="12">
-                        <TextBlock x:Name="PreviewTitle"
-                                   Text="Aperçu"
-                                   Style="{StaticResource SubtitleTextBlockStyle}"/>
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
-                        <!-- Before/After preview -->
-                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                CornerRadius="8"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1">
-                            <Grid x:Name="PreviewGrid">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
+                        <!-- Preview panel: hidden on the Options tab. -->
+                        <StackPanel x:Name="PreviewPanel" Grid.Row="0" Spacing="12" Margin="0,0,0,12">
+                            <TextBlock x:Name="PreviewTitle"
+                                       Text="Aperçu"
+                                       Style="{StaticResource SubtitleTextBlockStyle}"/>
 
-                                <!-- Live swatches: original palette on the left, adjusted on the right. -->
-                                <StackPanel Grid.Column="0"
-                                            Spacing="4"
-                                            Padding="12,12,6,12">
-                                    <TextBlock x:Name="BeforeLabel"
-                                               Text="Avant"
-                                               HorizontalAlignment="Center"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    <Grid x:Name="BeforeSwatches"/>
-                                </StackPanel>
+                            <!-- Before/After preview -->
+                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    CornerRadius="8"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1">
+                                <Grid x:Name="PreviewGrid">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
 
-                                <!-- Divider -->
-                                <Rectangle Grid.Column="1"
-                                           Width="1"
-                                           Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
-                                           VerticalAlignment="Stretch"
-                                           Margin="0,12"/>
+                                    <!-- Live swatches: original palette on the left, adjusted on the right. -->
+                                    <StackPanel Grid.Column="0"
+                                                Spacing="4"
+                                                Padding="12,12,6,12">
+                                        <TextBlock x:Name="BeforeLabel"
+                                                   Text="Avant"
+                                                   HorizontalAlignment="Center"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <Grid x:Name="BeforeSwatches"/>
+                                    </StackPanel>
 
-                                <StackPanel Grid.Column="2"
-                                            Spacing="4"
-                                            Padding="6,12,12,12">
-                                    <TextBlock x:Name="AfterLabel"
-                                               Text="Après"
-                                               HorizontalAlignment="Center"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                                    <Grid x:Name="AfterSwatches"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
+                                    <!-- Divider -->
+                                    <Rectangle Grid.Column="1"
+                                               Width="1"
+                                               Fill="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                               VerticalAlignment="Stretch"
+                                               Margin="0,12"/>
 
-                        <!-- Color bars preview: rebuilt live in code-behind (ColorBarsGrid). -->
-                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                CornerRadius="8"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                Padding="12"
-                                Height="60">
-                            <Grid x:Name="ColorBarsGrid"/>
-                        </Border>
+                                    <StackPanel Grid.Column="2"
+                                                Spacing="4"
+                                                Padding="6,12,12,12">
+                                        <TextBlock x:Name="AfterLabel"
+                                                   Text="Après"
+                                                   HorizontalAlignment="Center"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                                        <Grid x:Name="AfterSwatches"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
 
-                        <!-- Gamma curve display -->
-                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                CornerRadius="8"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                Padding="12"
-                                Height="140">
-                            <controls:Canvas x:Name="CurveCanvas"
-                                             Width="380"
-                                             Height="110"/>
-                        </Border>
-                    </StackPanel>
+                            <!-- Color bars preview: rebuilt live in code-behind (ColorBarsGrid). -->
+                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    CornerRadius="8"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    Padding="12"
+                                    Height="60">
+                                <Grid x:Name="ColorBarsGrid"/>
+                            </Border>
+
+                            <!-- Gamma curve display -->
+                            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    CornerRadius="8"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    Padding="12"
+                                    Height="140">
+                                <controls:Canvas x:Name="CurveCanvas"
+                                                 Width="380"
+                                                 Height="110"/>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Status messages, newest first. Fills what the preview
+                             leaves free; the text can be selected and copied. -->
+                        <Grid Grid.Row="1" RowSpacing="4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="StatusLogTitle"
+                                       Text="Messages"
+                                       Style="{StaticResource BodyStrongTextBlockStyle}"/>
+                            <controls:TextBox x:Name="StatusLogBox"
+                                              Grid.Row="1"
+                                              IsReadOnly="True"
+                                              AcceptsReturn="True"
+                                              TextWrapping="Wrap"
+                                              FontSize="12"
+                                              VerticalAlignment="Stretch"/>
+                        </Grid>
+                    </Grid>
 
                     <!-- Adjustment panel: Basic / Advanced switch on the
                          NavigationView selection (see RootNav_SelectionChanged). -->
