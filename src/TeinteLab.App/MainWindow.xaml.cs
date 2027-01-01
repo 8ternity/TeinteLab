@@ -96,7 +96,7 @@ public sealed partial class MainWindow : Window
 
         // Restore the language saved in the Options pane before building the
         // rows, whose headers are localized at creation.
-        Loc.SetLanguage(PreferencesStore.LoadLanguage());
+        Loc.Initialize();
 
         BuildAdjustmentRows();
         ApplyLocalizedTexts();

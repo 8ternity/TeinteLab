@@ -68,7 +68,8 @@ sliders as you drag them.
 
 ### Options
 
-- Interface language: **Français / English** (preference is remembered).
+- Interface language: **Français / English**. Follows Windows (English when Windows is in another
+  language) until you choose one in Options; the choice is remembered.
 - Profile deletion.
 
 ## Installation
