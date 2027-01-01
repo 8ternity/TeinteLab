@@ -35,6 +35,7 @@ public static class Loc
             ["ProfileLabel"] = ("Profil ICC :", "Profile ICC :"),
             ["ProfilePlaceholder"] = ("Sélectionner un profil…", "Select a profile…"),
             ["PreviewTitle"] = ("Aperçu", "Preview"),
+            ["StatusLogTitle"] = ("Messages", "Messages"),
             ["Before"] = ("Avant", "Before"),
             ["After"] = ("Après", "After"),
             ["SectionLight"] = ("Lumière", "Light"),
