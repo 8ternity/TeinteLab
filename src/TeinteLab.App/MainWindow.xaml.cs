@@ -27,6 +27,9 @@ public sealed partial class MainWindow : Window
     private readonly List<DisplayInfo> _displays = new();
     private DisplayInfo? _selectedDisplay;
     private AdjustmentSettings _settings = AdjustmentSettings.Neutral;
+
+    // Settings of the selected profile as last saved. When that profile is the
+    // active one, this is also the look Windows is already applying.
     private AdjustmentSettings _originalSettings = AdjustmentSettings.Neutral;
     private bool _initialized;
     private Brush? _curveBrush;
@@ -422,37 +425,13 @@ public sealed partial class MainWindow : Window
             // Remove the Windows-side association and installed copy first:
             // deleting only the local JSON/ICC used to leave the profile in
             // the system colour directory and in the display's association
-            // list forever. Best effort: local deletion below proceeds even
-            // when the Windows side cannot be cleaned (e.g. no admin rights).
-            if (IsTeinteLabProfile(profile.IccFileName))
+            // list forever. If that fails, keep the local files so the user
+            // can still see the profile and try again.
+            DeleteProfileBtn.IsEnabled = false;
+            if (IsTeinteLabProfile(profile.IccFileName)
+                && !await RemoveFromWindowsAsync(profile.IccFileName))
             {
-                try
-                {
-                    var display = _displays.FirstOrDefault(candidate =>
-                        string.Equals(
-                            DisplayProfileKey.ForDisplay(candidate),
-                            entry.FolderKey,
-                            StringComparison.OrdinalIgnoreCase));
-
-                    if (display is not null)
-                    {
-                        _safetyService.RemoveProfile(
-                            display,
-                            profile.IccFileName,
-                            _profileService.GetUserScope(display.Id));
-                    }
-
-                    _profileService.UninstallProfile(profile.IccFileName, deleteFile: true);
-                }
-                catch (Win32Exception)
-                {
-                    // Uninstalling from the system colour directory needs
-                    // admin rights; the local files are still deleted.
-                }
-                catch (InvalidOperationException)
-                {
-                    // Not associated (or already uninstalled).
-                }
+                return;
             }
 
             _profileStore.Delete(entry.FolderKey, profile.Key);
@@ -476,7 +455,16 @@ public sealed partial class MainWindow : Window
                     entry.FolderKey,
                     StringComparison.OrdinalIgnoreCase))
             {
-                RefreshProfiles(GetActiveIcc(_selectedDisplay));
+                if (string.Equals(profile.Key, _currentProfileKey, StringComparison.Ordinal))
+                {
+                    // The edited profile is gone: load the one that replaces it
+                    // so its values are not saved into another profile.
+                    LoadDisplayProfile(_selectedDisplay);
+                }
+                else
+                {
+                    RefreshProfiles(GetActiveIcc(_selectedDisplay));
+                }
             }
 
             StatusText.Text = Loc.Get("StatusProfileDeleted", profile.Name);
@@ -485,6 +473,37 @@ public sealed partial class MainWindow : Window
         {
             StatusText.Text = Loc.Get("StatusDeleteFailed", ex.Message);
         }
+        finally
+        {
+            DeleteProfileBtn.IsEnabled = DeleteCombo.SelectedItem is DeleteProfileOption;
+        }
+    }
+
+    /// <summary>
+    /// Removes a TeinteLab profile from Windows, asking for administrator
+    /// rights when they are needed. Returns false, with the reason in the
+    /// status bar, when the profile is still there.
+    /// </summary>
+    private async Task<bool> RemoveFromWindowsAsync(string iccFileName)
+    {
+        var remover = new ProfileRemover(_profileService, _safetyService);
+        var elevated = IsElevated();
+        if (remover.TryRemove(_displays, iccFileName, elevated))
+        {
+            return true;
+        }
+
+        if (elevated)
+        {
+            StatusText.Text = Loc.Get("StatusDeleteStillInstalled");
+            return false;
+        }
+
+        return await RunElevatedAsync(
+            ["--remove-profile", iccFileName],
+            unavailableKey: "StatusDeleteAdminRequired",
+            refusedKey: "StatusDeleteAdminRequired",
+            failedKey: "StatusDeleteFailed");
     }
 
     private void SyncLanguageRadios()
@@ -763,16 +782,10 @@ public sealed partial class MainWindow : Window
             _profiles = _profileStore.List(display, activeIcc).ToList();
             _currentProfileKey = ResolveProfileKey(activeIcc);
 
-            var profile = CurrentProfile;
-            var isActive = profile is not null && IsSameProfileFile(profile.IccFileName, activeIcc);
-
-            // When the selected profile's ICC file is already associated with
-            // the display, Windows applies its matrix/LUT directly: start the
-            // editor at neutral so reopening the app does not double-apply the
-            // same adjustments via the live gamma ramp.
-            _settings = isActive
-                ? AdjustmentSettings.Neutral
-                : profile?.Settings ?? AdjustmentSettings.Neutral;
+            // Always show the saved values, even when the profile is active:
+            // starting from neutral made the next save overwrite the profile
+            // with only the latest change.
+            _settings = CurrentProfile?.Settings ?? AdjustmentSettings.Neutral;
             _originalSettings = _settings;
             SyncSlidersToSettings();
             UpdatePreview();
@@ -930,24 +943,9 @@ public sealed partial class MainWindow : Window
         var isActive = IsSameProfileFile(loaded.IccFileName, activeIcc);
         _currentProfileIsActive = isActive;
         _inactivePreviewHintShown = false;
-        if (isActive)
-        {
-            // Windows already applies the active ICC profile: keep the editor
-            // at zero so the gamma ramp does not apply it a second time.
-            ResetEditorToNeutral(_selectedDisplay.GdiDeviceName);
-        }
-        else
-        {
-            _settings = loaded.Settings;
-            _originalSettings = _settings;
-            SyncSlidersToSettings();
-            UpdatePreview();
-            // Display only: sliders and in-app preview show the profile,
-            // but the live gamma ramp stays untouched until the profile
-            // is activated.
-            CancelPendingLiveUpdate();
-            ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
-        }
+        // Display only: sliders and in-app preview show the profile. The live
+        // gamma ramp stays at identity until the user edits the active profile.
+        ShowSavedSettings(loaded.Settings, _selectedDisplay.GdiDeviceName);
 
         UpdateActivateButton(activeIcc);
         StatusText.Text = isActive
@@ -998,10 +996,9 @@ public sealed partial class MainWindow : Window
                 _safetyService.ApplyProfile(_selectedDisplay, profile.IccFileName, scope);
             }
 
-            // The newly activated ICC profile now carries the look; clear the
-            // sliders and live gamma ramp so nothing is applied twice.
-            _livePreviewBroken = false;
-            ResetEditorToNeutral(_selectedDisplay.GdiDeviceName);
+            // The newly activated ICC profile now carries the look: show its
+            // saved values and clear the live ramp so nothing is applied twice.
+            ShowSavedSettings(profile.Settings, _selectedDisplay.GdiDeviceName);
 
             var activeIcc = GetActiveIcc(_selectedDisplay);
             UpdateProfileCombo(activeIcc);
@@ -1643,12 +1640,10 @@ public sealed partial class MainWindow : Window
             var saved = _profileStore.Save(_selectedDisplay, target);
             _currentProfileKey = saved.Key;
 
-            // The look now lives in the ICC profile: Windows (and every
-            // colour-managed application) applies it. Keeping the same values
-            // in the sliders would push them a second time as a gamma ramp, so
-            // the editor goes back to neutral. The profile keeps its settings
-            // on disk; only the live layer is cleared.
-            ResetEditorToNeutral(_selectedDisplay.GdiDeviceName);
+            // The look now lives in the ICC profile, so the live ramp goes back
+            // to identity. The sliders keep the saved values: the next edit
+            // starts from them.
+            ShowSavedSettings(saved.Settings, _selectedDisplay.GdiDeviceName);
 
             RefreshProfiles(GetActiveIcc(_selectedDisplay));
 
@@ -1677,9 +1672,8 @@ public sealed partial class MainWindow : Window
         && fileName.EndsWith(".icc", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Relaunches this executable with "runas" so the profile can be installed
-    /// and associated in the system-wide scope. Returns true when the elevated
-    /// helper reports success.
+    /// Installs and associates the profile in the system-wide scope through the
+    /// elevated helper. Returns true when the helper reports success.
     /// </summary>
     private async Task<bool> ApplyProfileElevatedAsync(string profilePath)
     {
@@ -1688,13 +1682,35 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
+        return await RunElevatedAsync(
+            [
+                "--apply-profile",
+                profilePath,
+                _selectedDisplay.Id.AdapterLuid.ToString(CultureInfo.InvariantCulture),
+                _selectedDisplay.Id.SourceId.ToString(CultureInfo.InvariantCulture),
+            ],
+            unavailableKey: "StatusSystemScope",
+            refusedKey: "StatusAdminRefused",
+            failedKey: "StatusApplyFailed");
+    }
+
+    /// <summary>
+    /// Relaunches this executable with "runas" and waits for it. The status
+    /// file path is added as the last argument. Returns true on success; any
+    /// failure is shown in the status bar with the given messages.
+    /// </summary>
+    private async Task<bool> RunElevatedAsync(
+        IReadOnlyList<string> arguments,
+        string unavailableKey,
+        string refusedKey,
+        string failedKey)
+    {
         var exePath = Environment.ProcessPath;
         if (string.IsNullOrEmpty(exePath)
             || !string.Equals(Path.GetExtension(exePath), ".exe", StringComparison.OrdinalIgnoreCase)
             || string.Equals(Path.GetFileName(exePath), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
         {
-            StatusText.Text =
-                Loc.Get("StatusSystemScope");
+            StatusText.Text = Loc.Get(unavailableKey);
             return false;
         }
 
@@ -1713,10 +1729,11 @@ public sealed partial class MainWindow : Window
             UseShellExecute = true,
             Verb = "runas",
         };
-        startInfo.ArgumentList.Add("--apply-profile");
-        startInfo.ArgumentList.Add(profilePath);
-        startInfo.ArgumentList.Add(_selectedDisplay.Id.AdapterLuid.ToString(CultureInfo.InvariantCulture));
-        startInfo.ArgumentList.Add(_selectedDisplay.Id.SourceId.ToString(CultureInfo.InvariantCulture));
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
         startInfo.ArgumentList.Add(statusFile);
 
         try
@@ -1736,17 +1753,17 @@ public sealed partial class MainWindow : Window
             }
 
             var detail = ReadStatusFile(statusFile) ?? $"code {process.ExitCode}";
-            StatusText.Text = Loc.Get("StatusApplyFailed", detail);
+            StatusText.Text = Loc.Get(failedKey, detail);
             return false;
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            StatusText.Text = Loc.Get("StatusAdminRefused");
+            StatusText.Text = Loc.Get(refusedKey);
             return false;
         }
         catch (Exception ex)
         {
-            StatusText.Text = Loc.Get("StatusApplyFailed", ex.Message);
+            StatusText.Text = Loc.Get(failedKey, ex.Message);
             return false;
         }
     }
@@ -1845,7 +1862,11 @@ public sealed partial class MainWindow : Window
         return timer;
     }
 
-    /// <summary>Pushes the current settings to the selected monitor as a gamma ramp.</summary>
+    /// <summary>
+    /// Previews the current settings on the selected monitor. Windows already
+    /// applies the saved look through the active ICC profile, so the gamma ramp
+    /// only carries the difference.
+    /// </summary>
     private void ApplyLiveAdjustments()
     {
         // Direct callers (reset / cancel) also respect the active-profile
@@ -1858,7 +1879,10 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var result = GammaRampService.ApplyLive(_selectedDisplay.GdiDeviceName, _settings);
+            var result = GammaRampService.ApplyLive(
+                _selectedDisplay.GdiDeviceName,
+                _settings,
+                _originalSettings);
             if (result == GammaRampService.LiveApplyResult.ClampedToDriverLimits)
             {
                 StatusText.Text =
@@ -1885,12 +1909,16 @@ public sealed partial class MainWindow : Window
         _liveUpdateTimer?.Stop();
     }
 
-    private void ResetEditorToNeutral(string? gdiDeviceName)
+    /// <summary>
+    /// Shows a profile's saved settings in the editor and clears any unsaved
+    /// live preview from the monitor.
+    /// </summary>
+    private void ShowSavedSettings(AdjustmentSettings saved, string? gdiDeviceName)
     {
         CancelPendingLiveUpdate();
         _livePreviewBroken = false;
-        _settings = AdjustmentSettings.Neutral;
-        _originalSettings = AdjustmentSettings.Neutral;
+        _settings = saved;
+        _originalSettings = saved;
         SyncSlidersToSettings();
         UpdatePreview();
         ResetLiveAdjustments(gdiDeviceName);
@@ -1922,28 +1950,8 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // Windows does not apply ICC profile data to the SDR desktop outside
-        // advanced colour mode, so the gamma ramp is what keeps the look on
-        // screen. Leave the monitor matching the committed adjustments (the
-        // selected profile as it was saved); unsaved slider experiments are
-        // discarded. The ramp only ever carries live edits for the profile
-        // Windows associates with the display: closing on a non-active profile
-        // restores the identity ramp so the active ICC's look shows instead
-        // of the selected profile's saved adjustments.
-        var committed = _originalSettings;
-        if (!_currentProfileIsActive || committed.IsProfileNeutral)
-        {
-            ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
-            return;
-        }
-
-        try
-        {
-            GammaRampService.Apply(_selectedDisplay.GdiDeviceName, committed);
-        }
-        catch (Exception)
-        {
-            ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
-        }
+        // The active ICC profile keeps carrying the saved look. The gamma ramp
+        // only previews unsaved edits, which are discarded on exit.
+        ResetLiveAdjustments(_selectedDisplay.GdiDeviceName);
     }
 }

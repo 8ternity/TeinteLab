@@ -143,6 +143,100 @@ public sealed class GammaRampBuilderTests
         AssertMonotonicRamp(GammaRampBuilder.Build(settings));
     }
 
+    public static TheoryData<AdjustmentSettings> Looks => new()
+    {
+        new AdjustmentSettings { TemperatureKelvin = 5000.0 },
+        new AdjustmentSettings { TemperatureKelvin = 9300.0, Tint = 40.0 },
+        new AdjustmentSettings { GainR = 0.5 },
+        new AdjustmentSettings { TemperatureKelvin = 4000.0, Saturation = 0.5, HueRotationDegrees = 20.0 },
+        new AdjustmentSettings { Brightness = 0.4, Contrast = -0.3, Gamma = 2.6, BlackLevel = 0.05, WhiteLevel = 0.95 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Looks))]
+    public void GreysMatchTheIccPath(AdjustmentSettings settings)
+    {
+        var ramp = GammaRampBuilder.Build(settings);
+
+        for (var i = 0; i < GammaRampBuilder.EntriesPerChannel; i++)
+        {
+            var expected = IccGrey(settings, i / 255.0);
+            for (var channel = 0; channel < 3; channel++)
+            {
+                AssertLevel(expected[channel], ramp[(channel * GammaRampBuilder.EntriesPerChannel) + i]);
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Looks))]
+    public void RelativeRampIsIdentityWhenNothingChanged(AdjustmentSettings settings) =>
+        Assert.Equal(GammaRampBuilder.BuildIdentity(), GammaRampBuilder.BuildRelative(settings, settings));
+
+    [Theory]
+    [MemberData(nameof(Looks))]
+    public void RelativeRampOverNeutralMatchesTheAbsoluteRamp(AdjustmentSettings settings)
+    {
+        var absolute = GammaRampBuilder.Build(settings);
+        var relative = GammaRampBuilder.BuildRelative(settings, AdjustmentSettings.Neutral);
+
+        for (var i = 0; i < absolute.Length; i++)
+        {
+            Assert.InRange(relative[i], absolute[i] - 20, absolute[i] + 20);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Looks))]
+    public void RelativeRampOnTopOfTheAppliedProfileGivesTheNewLook(AdjustmentSettings applied)
+    {
+        var edited = applied with { Brightness = applied.Brightness + 0.1, GainB = 0.9 };
+        var ramp = GammaRampBuilder.BuildRelative(edited, applied);
+
+        AssertMonotonicRamp(ramp);
+        for (var i = 0; i <= 255; i++)
+        {
+            // What the profile outputs is what the gamma ramp receives.
+            var profile = IccGrey(applied, i / 255.0);
+            var expected = IccGrey(edited, i / 255.0);
+            for (var channel = 0; channel < 3; channel++)
+            {
+                AssertLevel(expected[channel], ReadRamp(ramp, channel, profile[channel]));
+            }
+        }
+    }
+
+    [Fact]
+    public void RelativeRampStaysMonotonicBetweenExtremes()
+    {
+        var bright = new AdjustmentSettings { Brightness = 1.0, Shadows = 1.0, Highlights = 1.0, Gamma = 1.0, BlackLevel = 0.1 };
+        var dark = new AdjustmentSettings { Brightness = -1.0, Contrast = 1.0, Gamma = 3.5, GainR = 0.5, WhiteLevel = 0.9 };
+
+        AssertMonotonicRamp(GammaRampBuilder.BuildRelative(bright, dark));
+        AssertMonotonicRamp(GammaRampBuilder.BuildRelative(dark, bright));
+    }
+
+    /// <summary>Documented MHC2 order: matrix in linear light, sRGB encoding, tone curve.</summary>
+    private static double[] IccGrey(AdjustmentSettings settings, double encoded)
+    {
+        var linear = MatrixBuilder.BuildRgbMatrix(settings) * (Vec3.One * TransferFunctions.SrgbToLinear(encoded));
+        return new[] { linear.X, linear.Y, linear.Z }
+            .Select(value => CurveBuilder.Evaluate(TransferFunctions.LinearToSrgb(value), settings))
+            .ToArray();
+    }
+
+    private static double ReadRamp(ushort[] ramp, int channel, double level)
+    {
+        var position = level * 255.0;
+        var index = Math.Min((int)position, 254);
+        var offset = (channel * GammaRampBuilder.EntriesPerChannel) + index;
+        return ramp[offset] + ((position - index) * (ramp[offset + 1] - ramp[offset]));
+    }
+
+    /// <summary>Within half of an 8-bit step.</summary>
+    private static void AssertLevel(double expected, double rampValue) =>
+        Assert.InRange(rampValue / 65535.0, expected - (0.5 / 255.0), expected + (0.5 / 255.0));
+
     private static void AssertMonotonicRamp(ushort[] ramp)
     {
         Assert.Equal(GammaRampBuilder.TotalEntries, ramp.Length);

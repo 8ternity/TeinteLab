@@ -22,23 +22,21 @@ public static class GammaRampService
         ClampedToDriverLimits,
     }
 
-    /// <summary>Applies the ramps derived from the given adjustments to one monitor.</summary>
-    public static void Apply(string gdiDeviceName, AdjustmentSettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        ApplyRamp(gdiDeviceName, GammaRampBuilder.Build(settings));
-    }
-
     /// <summary>
-    /// Applies a live preview ramp, blending toward identity if Windows rejects
+    /// Previews <paramref name="settings"/> on a monitor whose active ICC
+    /// profile already carries <paramref name="applied"/>, blending toward identity if Windows rejects
     /// an extreme curve (for example when a channel endpoint drops below 32768).
     /// Throws only if the driver rejects even the identity ramp.
     /// </summary>
-    public static LiveApplyResult ApplyLive(string gdiDeviceName, AdjustmentSettings settings)
+    public static LiveApplyResult ApplyLive(
+        string gdiDeviceName,
+        AdjustmentSettings settings,
+        AdjustmentSettings applied)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(applied);
 
-        var target = GammaRampBuilder.Build(settings);
+        var target = GammaRampBuilder.BuildRelative(settings, applied);
         try
         {
             ApplyRamp(gdiDeviceName, target);

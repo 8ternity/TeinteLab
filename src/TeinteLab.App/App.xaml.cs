@@ -21,7 +21,7 @@ public partial class App : Application
     {
         // Elevated helper mode: the main (unelevated) instance relaunches this
         // executable with "runas" to install and associate a profile in the
-        // system-wide scope. No window is shown; the exit code and a small
+        // system-wide scope, or to remove one. No window is shown; the exit code and a small
         // status file report the outcome.
         var commandLine = Environment.GetCommandLineArgs();
         if (commandLine.Length >= 6
@@ -32,6 +32,13 @@ public partial class App : Application
                 commandLine[3],
                 commandLine[4],
                 commandLine[5]));
+            return;
+        }
+
+        if (commandLine.Length >= 4
+            && string.Equals(commandLine[1], "--remove-profile", StringComparison.Ordinal))
+        {
+            Environment.Exit(ProfileBootstrap.Remove(commandLine[2], commandLine[3]));
             return;
         }
 
