@@ -94,7 +94,7 @@ public sealed partial class MainWindow : Window
         var informational = typeof(MainWindow).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         var version = string.IsNullOrWhiteSpace(informational)
-            ? "0.5.8"
+            ? "0.5.9"
             : informational.Split('+')[0];
         VersionText.Text = $"v{version}";
 
